@@ -4,6 +4,9 @@ import os
 import sys
 import re
 import argparse
+import zipfile
+import hashlib
+import base64
 
 class ShellEmulator:
     def __init__(self, vfs_path=None, startup_script=None):
@@ -11,10 +14,43 @@ class ShellEmulator:
         self.vfs_path = vfs_path
         self.startup_script = startup_script
         self.running = True
+        self.vfs_data = {}
+        self.vfs_hash = None
         self.config = {
             'vfs_path': vfs_path,
             'startup_script': startup_script
         }
+        
+        if vfs_path:
+            self.load_vfs(vfs_path)
+    
+    def load_vfs(self, vfs_path):
+        try:
+            with zipfile.ZipFile(vfs_path, 'r') as zip_file:
+                self.vfs_name = os.path.basename(vfs_path).replace('.zip', '')
+                
+                with open(vfs_path, 'rb') as f:
+                    vfs_content = f.read()
+                    self.vfs_hash = hashlib.sha256(vfs_content).hexdigest()
+                
+                for file_info in zip_file.infolist():
+                    if not file_info.is_dir():
+                        with zip_file.open(file_info) as f:
+                            content = f.read()
+                            try:
+                                self.vfs_data[file_info.filename] = content.decode('utf-8')
+                            except UnicodeDecodeError:
+                                self.vfs_data[file_info.filename] = base64.b64encode(content).decode('ascii')
+                                
+        except FileNotFoundError:
+            print(f"Error: VFS file not found: {vfs_path}")
+            sys.exit(1)
+        except zipfile.BadZipFile:
+            print(f"Error: Invalid VFS format: {vfs_path}")
+            sys.exit(1)
+        except Exception as e:
+            print(f"Error loading VFS: {e}")
+            sys.exit(1)
     
     def expand_variables(self, text):
         def replace_var(match):
@@ -40,6 +76,14 @@ class ShellEmulator:
         if command == "conf-dump":
             for key, value in self.config.items():
                 print(f"{key}: {value}")
+            return
+        
+        if command == "vfs-info":
+            print(f"VFS Name: {self.vfs_name}")
+            if self.vfs_hash:
+                print(f"VFS Hash (SHA-256): {self.vfs_hash}")
+            else:
+                print("VFS Hash: Not available (no VFS loaded)")
             return
         
         if command in ["ls", "cd"]:
