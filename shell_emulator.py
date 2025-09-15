@@ -16,6 +16,7 @@ class ShellEmulator:
         self.running = True
         self.vfs_data = {}
         self.vfs_hash = None
+        self.current_dir = "/"
         self.config = {
             'vfs_path': vfs_path,
             'startup_script': startup_script
@@ -52,6 +53,55 @@ class ShellEmulator:
             print(f"Error loading VFS: {e}")
             sys.exit(1)
     
+    def get_vfs_directories(self):
+        dirs = set()
+        for path in self.vfs_data.keys():
+            parts = path.split('/')
+            for i in range(len(parts)):
+                dir_path = '/'.join(parts[:i+1])
+                if i < len(parts) - 1:
+                    dirs.add(dir_path)
+        return dirs
+    
+    def get_directory_contents(self, directory):
+        if directory == "/":
+            directory = ""
+        elif directory.startswith("/"):
+            directory = directory[1:]
+        
+        if directory and not directory.endswith("/"):
+            directory += "/"
+        
+        files = []
+        dirs = set()
+        
+        for path in self.vfs_data.keys():
+            if path.startswith(directory):
+                remaining = path[len(directory):]
+                if '/' in remaining:
+                    dir_name = remaining.split('/')[0]
+                    dirs.add(dir_name)
+                else:
+                    files.append(remaining)
+        
+        return sorted(dirs), sorted(files)
+    
+    def directory_exists(self, directory):
+        if directory == "/":
+            return True
+        
+        if directory.startswith("/"):
+            directory = directory[1:]
+        
+        if directory and not directory.endswith("/"):
+            directory += "/"
+        
+        for path in self.vfs_data.keys():
+            if path.startswith(directory):
+                return True
+        
+        return False
+    
     def expand_variables(self, text):
         def replace_var(match):
             var_name = match.group(1)
@@ -86,8 +136,45 @@ class ShellEmulator:
                 print("VFS Hash: Not available (no VFS loaded)")
             return
         
-        if command in ["ls", "cd"]:
-            print(f"{command} {' '.join(args)}")
+        if command == "ls":
+            directory = args[0] if args else self.current_dir
+            if self.vfs_data:
+                dirs, files = self.get_directory_contents(directory)
+                for d in dirs:
+                    print(d + "/")
+                for f in files:
+                    print(f)
+            else:
+                print(f"ls {' '.join(args)}")
+            return
+        
+        if command == "cd":
+            if not args:
+                self.current_dir = "/"
+            else:
+                new_dir = args[0]
+                if not new_dir.startswith("/"):
+                    new_dir = os.path.join(self.current_dir, new_dir).replace("\\", "/")
+                
+                new_dir = os.path.normpath(new_dir).replace("\\", "/")
+                if new_dir == ".":
+                    new_dir = "/"
+                
+                if self.vfs_data:
+                    if self.directory_exists(new_dir):
+                        self.current_dir = new_dir
+                    else:
+                        print(f"cd: {new_dir}: No such file or directory")
+                else:
+                    print(f"cd {' '.join(args)}")
+            return
+        
+        if command == "echo":
+            print(' '.join(args))
+            return
+        
+        if command == "clear":
+            os.system('clear' if os.name == 'posix' else 'cls')
             return
         
         print(f"Unknown command: {command}")
