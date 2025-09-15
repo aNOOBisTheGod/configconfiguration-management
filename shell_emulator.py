@@ -3,11 +3,18 @@
 import os
 import sys
 import re
+import argparse
 
 class ShellEmulator:
-    def __init__(self):
+    def __init__(self, vfs_path=None, startup_script=None):
         self.vfs_name = "EmptyVFS"
+        self.vfs_path = vfs_path
+        self.startup_script = startup_script
         self.running = True
+        self.config = {
+            'vfs_path': vfs_path,
+            'startup_script': startup_script
+        }
     
     def expand_variables(self, text):
         def replace_var(match):
@@ -30,14 +37,47 @@ class ShellEmulator:
             self.running = False
             return
         
+        if command == "conf-dump":
+            for key, value in self.config.items():
+                print(f"{key}: {value}")
+            return
+        
         if command in ["ls", "cd"]:
             print(f"{command} {' '.join(args)}")
             return
         
         print(f"Unknown command: {command}")
     
+    def execute_startup_script(self):
+        if not self.startup_script:
+            return
+            
+        try:
+            with open(self.startup_script, 'r') as f:
+                for line_num, line in enumerate(f, 1):
+                    line = line.strip()
+                    if not line or line.startswith('#'):
+                        continue
+                    
+                    print(f"{self.vfs_name}$ {line}")
+                    command, args = self.parse_command(line)
+                    
+                    if command:
+                        self.execute_command(command, args)
+                        if not self.running:
+                            break
+                    
+        except FileNotFoundError:
+            print(f"Error: Startup script not found: {self.startup_script}")
+            sys.exit(1)
+        except Exception as e:
+            print(f"Error executing startup script at line {line_num}: {e}")
+            sys.exit(1)
+    
     def run(self):
         print(f"Shell Emulator started with VFS: {self.vfs_name}")
+        
+        self.execute_startup_script()
         
         while self.running:
             try:
@@ -53,5 +93,11 @@ class ShellEmulator:
                 break
 
 if __name__ == "__main__":
-    emulator = ShellEmulator()
+    parser = argparse.ArgumentParser(description='Shell Emulator')
+    parser.add_argument('--vfs-path', help='Path to VFS archive')
+    parser.add_argument('--startup-script', help='Path to startup script')
+    
+    args = parser.parse_args()
+    
+    emulator = ShellEmulator(vfs_path=args.vfs_path, startup_script=args.startup_script)
     emulator.run()
