@@ -177,6 +177,47 @@ class ShellEmulator:
             os.system('clear' if os.name == 'posix' else 'cls')
             return
         
+        if command == "mkdir":
+            if not args:
+                print("mkdir: missing operand")
+                return
+            
+            for dir_name in args:
+                if not dir_name.startswith("/"):
+                    full_path = os.path.join(self.current_dir, dir_name).replace("\\", "/")
+                else:
+                    full_path = dir_name
+                
+                full_path = os.path.normpath(full_path).replace("\\", "/")
+                if full_path.startswith("/"):
+                    full_path = full_path[1:]
+                
+                if full_path and not full_path.endswith("/"):
+                    full_path += "/"
+                
+                if full_path not in [path.rsplit('/', 1)[0] + "/" for path in self.vfs_data.keys() if '/' in path]:
+                    self.vfs_data[full_path + ".directory"] = ""
+            return
+        
+        if command == "touch":
+            if not args:
+                print("touch: missing file operand")
+                return
+            
+            for file_name in args:
+                if not file_name.startswith("/"):
+                    full_path = os.path.join(self.current_dir, file_name).replace("\\", "/")
+                else:
+                    full_path = file_name
+                
+                full_path = os.path.normpath(full_path).replace("\\", "/")
+                if full_path.startswith("/"):
+                    full_path = full_path[1:]
+                
+                if full_path not in self.vfs_data:
+                    self.vfs_data[full_path] = ""
+            return
+        
         print(f"Unknown command: {command}")
     
     def execute_startup_script(self):
